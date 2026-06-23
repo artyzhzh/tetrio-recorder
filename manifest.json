@@ -1,0 +1,28 @@
+{
+    "manifest_version": 3,
+    "name": "TETR.IO recorder",
+    "description": "TETR.IO .ttr replays to .webm converter",
+    "version": "1.0",
+    "action": {
+        "default_popup": "popup.html",
+        "default_icon": "favicon.ico"
+    },
+    "background": {
+        "service_worker": "background.js"
+    },
+    "permissions": [
+        "scripting",
+        "activeTab",
+        "tabs"
+    ],
+    "content_scripts": [
+        {
+            "matches": [
+                "<all_urls>"
+            ],
+            "js": [
+                "content.js"
+            ]
+        }
+    ]
+}
