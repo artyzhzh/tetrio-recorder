@@ -40,11 +40,9 @@ function trackFPS(time) {
 requestAnimationFrame(trackFPS);
 
 function getOptimalGameSpeed() {
-    // ПРАВИЛО 1: Если пишем звук, ускорять нельзя (иначе будет звук бурундуков)
-    if (CONFIG.audio) return 1;
-
-    // ПРАВИЛО 2: Если звука нет, ускоряем в зависимости от монитора
-    const safeHz = currentMonitorHz + 5; // Небольшой запас
+    // Я УБРАЛ БЛОКИРОВКУ ЗВУКА. 
+    // Теперь ускорение работает всегда, это главная фича!
+    const safeHz = currentMonitorHz + 5;
     const maxMultiplier = Math.floor(safeHz / CONFIG.fps);
 
     for (let speed of [10, 5, 2, 1]) {
@@ -53,24 +51,33 @@ function getOptimalGameSpeed() {
     return 1;
 }
 
-// Надежная эмуляция клика мыши
+// Надежный клик по ID с защитой от перезаписи состояния игры
 function applySpeedButton(multiplier) {
-    const container = document.getElementById("replaytools");
-    if (!container) return 1;
+    const btnId = `replaytools_button_${multiplier}x`;
+    const btn = document.getElementById(btnId);
 
-    const buttons = Array.from(container.querySelectorAll("div"));
-    const targetBtn = buttons.find(b => b.innerText && b.innerText.trim().toLowerCase() === `${multiplier}x`);
+    if (btn) {
+        // 1. Кликаем сразу при открытии интерфейса
+        btn.click();
 
-    if (targetBtn) {
-        ['mousedown', 'mouseup', 'click'].forEach(eventType => {
-            targetBtn.dispatchEvent(new MouseEvent(eventType, { view: window, bubbles: true, cancelable: true }));
-        });
-        console.log(`[TETRREC] Ускорение включено: ${multiplier}x`);
+        // 2. Броня от перезаписи: Tetr.io подгружает старые настройки (например, 2x)
+        // с небольшой задержкой. Мы дублируем нажатие, чтобы "перебить" память игры.
+        setTimeout(() => btn.click(), 150);
+        setTimeout(() => btn.click(), 400);
+        setTimeout(() => btn.click(), 800);
+
+        console.log(`[TETRREC] Ускорение зафиксировано: ${multiplier}x`);
         return multiplier;
     }
 
-    const resetBtn = buttons.find(b => b.innerText && b.innerText.trim() === "1x");
-    if (resetBtn) resetBtn.click();
+    console.warn(`[TETRREC] Кнопка ${btnId} не найдена, возврат на 1x`);
+    const resetBtn = document.getElementById("replaytools_button_1x");
+    if (resetBtn) {
+        resetBtn.click();
+        setTimeout(() => resetBtn.click(), 150);
+        setTimeout(() => resetBtn.click(), 400);
+        setTimeout(() => resetBtn.click(), 800);
+    }
     return 1;
 }
 
