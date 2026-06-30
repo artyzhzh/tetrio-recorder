@@ -13,15 +13,30 @@
     "permissions": [
         "scripting",
         "activeTab",
-        "tabs"
+        "tabs",
+        "storage"
     ],
     "content_scripts": [
         {
             "matches": [
-                "<all_urls>"
+                "*://tetr.io/*",
+                "https://tetr.io/*"
             ],
             "js": [
+                "webm-muxer.js",
                 "content.js"
+            ],
+            "run_at": "document_start"
+        }
+    ],
+    "web_accessible_resources": [
+        {
+            "resources": [
+                "inject.js"
+            ],
+            "matches": [
+                "*://tetr.io/*",
+                "https://tetr.io/*"
             ]
         }
     ]

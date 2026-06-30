@@ -1,86 +1,283 @@
-const replayButton = document.getElementById("watchreplay_results");
-const replayTools = document.getElementById("replaytools");
+// 1. ГЛОБАЛЬНЫЕ НАСТРОЙКИ
+let CONFIG = { fps: 30, audio: true };
+chrome.storage.local.get({ targetFps: 30, recordAudio: true }, (data) => {
+    CONFIG.fps = data.targetFps;
+    CONFIG.audio = data.recordAudio;
+});
+chrome.storage.onChanged.addListener((changes) => {
+    if (changes.targetFps) CONFIG.fps = changes.targetFps.newValue;
+    if (changes.recordAudio) CONFIG.audio = changes.recordAudio.newValue;
+});
 
-const recordButton = document.createElement('div');
-recordButton.className = "ns rg_target_pri watchreplay downloadreplay TETRREC";
-recordButton.id = "TETRREC_recordreplay";
-recordButton.innerHTML = "⏺";
+// ====================================================================
+// 2. БЕЗОПАСНАЯ ИНЪЕКЦИЯ СКРИПТА
+// ====================================================================
+function injectAudioCatcher() {
+    const script = document.createElement('script');
+    script.src = chrome.runtime.getURL('inject.js');
+    script.onload = function () { this.remove(); };
+    (document.head || document.documentElement).appendChild(script);
+}
+injectAudioCatcher();
 
-document.getElementById("results_replayinfo_anchor").insertBefore(recordButton, replayButton);
+// ====================================================================
+// 3. НЕПРЕРЫВНЫЙ ТРЕКЕР ГЕРЦОВКИ (ЗАЩИТА ОТ ЛАГОВ)
+// ====================================================================
+let currentMonitorHz = 60;
+let frameTimes = [];
 
-recordButton.onclick = () => {
-    // console.log("starting");
-    // replayButton.click();
-    // startRecording();
+function trackFPS(time) {
+    frameTimes.push(time);
+    if (frameTimes.length > 30) frameTimes.shift(); // Храним последние 30 кадров
+    if (frameTimes.length > 10) {
+        const delta = frameTimes[frameTimes.length - 1] - frameTimes[0];
+        const hz = Math.round((frameTimes.length - 1) / (delta / 1000));
+        // Обновляем герцовку только если нет жестких лагов
+        if (hz > 20) currentMonitorHz = hz;
+    }
+    requestAnimationFrame(trackFPS);
+}
+requestAnimationFrame(trackFPS);
 
+function getOptimalGameSpeed() {
+    // ПРАВИЛО 1: Если пишем звук, ускорять нельзя (иначе будет звук бурундуков)
+    if (CONFIG.audio) return 1;
 
+    // ПРАВИЛО 2: Если звука нет, ускоряем в зависимости от монитора
+    const safeHz = currentMonitorHz + 5; // Небольшой запас
+    const maxMultiplier = Math.floor(safeHz / CONFIG.fps);
 
-    observer.observe(replayTools, { attributes: true });
-    replayButton.click();
-};
+    for (let speed of [10, 5, 2, 1]) {
+        if (speed <= maxMultiplier) return speed;
+    }
+    return 1;
+}
 
-const VIDEOFORMAT = "webm"
+// Надежная эмуляция клика мыши
+function applySpeedButton(multiplier) {
+    const container = document.getElementById("replaytools");
+    if (!container) return 1;
 
-const canvas = document.getElementById("pixi")
-console.log("canvas caught", canvas);
-let chunks = [];
-const stream = canvas.captureStream();
+    const buttons = Array.from(container.querySelectorAll("div"));
+    const targetBtn = buttons.find(b => b.innerText && b.innerText.trim().toLowerCase() === `${multiplier}x`);
 
-const recorder = new MediaRecorder(stream, { mimeType: "video/" + VIDEOFORMAT });
-recorder.ondataavailable = e => chunks.push(e.data);
-recorder.onstart = e => {
-    console.log("started recording");
-};
-recorder.onstop = e => {
-    console.log("stopped recording");
-    exportVid(new Blob(chunks, { type: "video/" + VIDEOFORMAT }));
-    observer.disconnect();
-};
-recorder.onerror = e => {
-    console.log("error caught while capturing:", e);
-    recorder.stop();
-};
+    if (targetBtn) {
+        ['mousedown', 'mouseup', 'click'].forEach(eventType => {
+            targetBtn.dispatchEvent(new MouseEvent(eventType, { view: window, bubbles: true, cancelable: true }));
+        });
+        console.log(`[TETRREC] Ускорение включено: ${multiplier}x`);
+        return multiplier;
+    }
 
-const observer = new MutationObserver(replayToolsMutationCallback);
+    const resetBtn = buttons.find(b => b.innerText && b.innerText.trim() === "1x");
+    if (resetBtn) resetBtn.click();
+    return 1;
+}
+
+// ====================================================================
+// 4. ДОБАВЛЕНИЕ КНОПКИ ЗАПИСИ
+// ====================================================================
+let observer = null;
+let replayTools = null;
+
+setInterval(() => {
+    const replayBtn = document.getElementById("watchreplay_results");
+    replayTools = document.getElementById("replaytools");
+
+    if (replayBtn && replayTools && !document.getElementById("TETRREC_recordreplay")) {
+        const recordBtn = document.createElement('div');
+        recordBtn.className = "ns rg_target_pri watchreplay downloadreplay TETRREC";
+        recordBtn.id = "TETRREC_recordreplay";
+        recordBtn.innerHTML = "⏺";
+        recordBtn.style.color = "#ff4444";
+
+        document.getElementById("results_replayinfo_anchor").insertBefore(recordBtn, replayBtn);
+
+        if (!observer) {
+            observer = new MutationObserver((mutations) => {
+                if (mutations[0].target.classList.contains("hidden")) {
+                    if (isRecording) stopRecording();
+                } else {
+                    if (!isRecording) startRecordingInit();
+                }
+            });
+        }
+        recordBtn.onclick = () => {
+            observer.observe(replayTools, { attributes: true });
+            replayBtn.click();
+        };
+    }
+}, 1000);
+
+// ====================================================================
+// 5. ЛОГИКА ЗАПИСИ И СИНХРОНИЗАЦИИ
+// ====================================================================
+let isRecording = false;
+let videoEncoder = null;
+let muxer = null;
+let frameCount = 0;
+let firstAudioTimestamp = -1;
+let firstVideoTimestamp = -1; // Новая переменная для аппаратной синхронизации
+
+let trackProcessor = null;
+let frameReader = null;
+let captureStream = null;
+
+const overlayCanvas = document.createElement('canvas');
+const overlayCtx = overlayCanvas.getContext('2d', { willReadFrequently: true });
+
+window.addEventListener('message', e => {
+    if (e.data.type === 'TETR_AUDIO_ERROR') {
+        alert("Звук не найден! Пожалуйста, кликни мышкой по экрану игры и попробуй записать еще раз.");
+        isRecording = false;
+    }
+    if (e.data.type === 'TETR_AUDIO_INFO') initRecordStream(e.data.sampleRate);
+    if (e.data.type === 'TETR_AUDIO_CHUNK' && isRecording && muxer) {
+        if (firstAudioTimestamp === -1) firstAudioTimestamp = e.data.timestamp;
+        const normalizedTimestamp = e.data.timestamp - firstAudioTimestamp;
+        const chunkData = new Uint8Array(e.data.data);
+        const chunk = new EncodedAudioChunk({
+            type: e.data.chunkType, timestamp: normalizedTimestamp,
+            duration: e.data.duration, data: chunkData
+        });
+        try { muxer.addAudioChunk(chunk, e.data.meta ? { decoderConfig: e.data.meta } : undefined); } catch (err) { }
+    }
+});
+
+async function startRecordingInit() {
+    if (isRecording) return;
+    isRecording = true;
+
+    if (CONFIG.audio) {
+        window.postMessage({ type: 'TETR_REQ_AUDIO_INFO' }, '*');
+    } else {
+        initRecordStream(null);
+    }
+}
+
+async function initRecordStream(audioSampleRate) {
+    if (typeof WebMMuxer === 'undefined') return console.error("WebMMuxer не найден!");
+
+    frameCount = 0;
+    firstAudioTimestamp = -1;
+    firstVideoTimestamp = -1;
+
+    const canvas = document.getElementById("pixi");
+    const idealSpeed = getOptimalGameSpeed();
+    const actualGameSpeed = applySpeedButton(idealSpeed);
+    const captureFps = CONFIG.fps * actualGameSpeed;
+
+    const encWidth = canvas.width % 2 === 0 ? canvas.width : canvas.width - 1;
+    const encHeight = canvas.height % 2 === 0 ? canvas.height : canvas.height - 1;
+
+    overlayCanvas.width = encWidth;
+    overlayCanvas.height = encHeight;
+
+    const muxerOptions = {
+        target: new WebMMuxer.ArrayBufferTarget(),
+        video: { codec: 'V_VP9', width: encWidth, height: encHeight, frameRate: CONFIG.fps }
+    };
+
+    if (CONFIG.audio && audioSampleRate) {
+        muxerOptions.audio = { codec: 'A_OPUS', sampleRate: audioSampleRate, numberOfChannels: 2 };
+    }
+
+    muxer = new WebMMuxer.Muxer(muxerOptions);
+
+    videoEncoder = new VideoEncoder({
+        output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+        error: e => console.error("Ошибка видео:", e)
+    });
+
+    videoEncoder.configure({
+        codec: 'vp09.00.10.08', width: encWidth, height: encHeight,
+        bitrate: 4500000, framerate: CONFIG.fps
+    });
+
+    if (CONFIG.audio && audioSampleRate) window.postMessage({ type: 'TETR_START_AUDIO' }, '*');
+
+    captureStream = canvas.captureStream(captureFps);
+    trackProcessor = new MediaStreamTrackProcessor({ track: captureStream.getVideoTracks()[0] });
+    frameReader = trackProcessor.readable.getReader();
+
+    processFrames(actualGameSpeed);
+}
+
+async function processFrames(gameSpeed) {
+    let framesSkipped = 0;
+
+    while (isRecording) {
+        try {
+            const { done, value: originalFrame } = await frameReader.read();
+            if (done || !isRecording) {
+                if (originalFrame) originalFrame.close();
+                break;
+            }
+
+            if (framesSkipped < 5) {
+                framesSkipped++;
+                originalFrame.close();
+                continue;
+            }
+
+            // Захватываем аппаратную метку времени первого кадра
+            if (firstVideoTimestamp === -1) firstVideoTimestamp = originalFrame.timestamp;
+
+            overlayCtx.fillStyle = 'black';
+            overlayCtx.fillRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+            overlayCtx.drawImage(originalFrame, 0, 0, overlayCanvas.width, overlayCanvas.height);
+
+            overlayCtx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            overlayCtx.fillRect(20, 20, 380, 50);
+
+            overlayCtx.fillStyle = '#42c062';
+            overlayCtx.font = '24px "Segoe UI", Arial, sans-serif';
+            const audioStatus = CONFIG.audio ? "AUDIO ON" : "AUDIO OFF";
+            overlayCtx.fillText(`REC | ${CONFIG.fps} FPS | ${audioStatus} | SPD: ${gameSpeed}x`, 35, 53);
+
+            let frameTimestamp;
+            if (gameSpeed === 1) {
+                // ИДЕАЛЬНАЯ СИНХРОНИЗАЦИЯ: используем реальное время видеокарты для совпадения со звуком
+                frameTimestamp = originalFrame.timestamp - firstVideoTimestamp;
+            } else {
+                // МАТЕМАТИЧЕСКАЯ СИНХРОНИЗАЦИЯ: при ускорении создаем гладкие синтетические метки
+                frameTimestamp = Math.round((frameCount * 1000000) / CONFIG.fps);
+            }
+
+            const newFrame = new VideoFrame(overlayCanvas, { timestamp: frameTimestamp });
+            const insertKeyFrame = (frameCount === 0) || (frameCount % CONFIG.fps === 0);
+
+            videoEncoder.encode(newFrame, { keyFrame: insertKeyFrame });
+
+            originalFrame.close();
+            newFrame.close();
+            frameCount++;
+        } catch (error) { break; }
+    }
+}
+
+async function stopRecording() {
+    if (!isRecording) return;
+    isRecording = false;
+
+    if (CONFIG.audio) window.postMessage({ type: 'TETR_STOP_AUDIO' }, '*');
+    if (frameReader) await frameReader.cancel();
+    if (captureStream) captureStream.getTracks().forEach(t => t.stop());
+
+    await videoEncoder.flush();
+    videoEncoder.close();
+    muxer.finalize();
+
+    const buffer = muxer.target.buffer;
+    const blob = new Blob([buffer], { type: 'video/webm; codecs="vp9, opus"' });
+    exportVid(blob);
+}
 
 function exportVid(blob) {
     const vid = document.createElement('video');
     vid.src = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.download = "tetrio_replay." + VIDEOFORMAT;
+    a.download = CONFIG.audio ? `tetrio_replay_with_audio.webm` : `tetrio_replay_${CONFIG.fps}fps.webm`;
     a.href = vid.src;
-    document.body.appendChild(a);
     a.click();
-    chunks = [];
-
-    console.log("exported");
-}
-
-function timeoutRecording() {
-    const minutes_seconds_string = document.getElementById("results_stats_overview").innerHTML.match(new RegExp("TIME</td><td>(.+?)</td>"))[1].split(':'); // TODO: do it better
-    const replay_duration = Number(minutes_seconds_string[0]) * 60 + Number(minutes_seconds_string[1]);
-    console.log(replay_duration);
-
-    setTimeout(() => recorder.stop(), replay_duration * 1000 + 1000); // overlaying random gap after button pressed and replay started
-
-    recorder.start();
-}
-
-function replayToolsMutationCallback(mutationsList, observer) {
-    console.log(mutationsList);
-    console.log(mutationsList.attributeFilter);
-
-    const classes = mutationsList[0].target.classList;
-    console.log("classes: ", classes);
-    if (classes.contains("hidden")) {
-        if (recorder.state === "recording") {
-            console.log("hided");
-            recorder.stop();
-        }
-    } else {
-        if (recorder.state === "inactive") {
-            console.log("appeared");
-            recorder.start();
-        }
-    }
 }
