@@ -1,6 +1,6 @@
 # TETR.IO recorder
 
-A Chromium (any Chrome-based browser (Chrome, Brave, Edge, Opera, Yandex, etc.)) extension that records the [TETR.IO](TETR.IO) replay canvas to WebM (VP9,
+A Chromium (any Chrome-based browser (Chrome, Brave, Edge, Opera, Yandex, etc.)) extension that records the [TETR.IO](https://tetr.io/) replay canvas to WebM (VP9,
 with optional Opus audio). Does NOT affect gameplay in any way. Experimental version. MP4 export is not supported. Vide-coded brutally :) osk please don't ban. Inspired by [jstris](https://jstris.jezevec10.com/) replay export.
 
 ## Installation
