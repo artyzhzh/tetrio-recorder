@@ -1,7 +1,5 @@
 # TETR.IO recorder
 
-Current 40 lines WR recorded with this thing, I hope KWIKSCOPER doesn't mind me using this:
-
 https://github.com/user-attachments/assets/1988676b-87bf-42c9-ba7e-43f174f6f1a1
 
 A Chromium (any Chrome-based browser (Chrome, Brave, Edge, Opera, Yandex, etc.)) extension that records the [TETR.IO](https://tetr.io/) replay canvas to WebM (VP9,
