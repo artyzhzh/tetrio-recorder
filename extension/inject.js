@@ -10,6 +10,10 @@ AudioNode.prototype.connect = function (...args) {
             window.__TETR_AUDIO_DEST = this.context.createMediaStreamDestination();
         }
         origConnect.call(this, window.__TETR_AUDIO_DEST);
+        window.postMessage({
+            type: 'TETR_AUDIO_INFO',
+            sampleRate: this.context.sampleRate
+        }, '*');
     }
     return origConnect.apply(this, args);
 };
@@ -22,7 +26,11 @@ let isRecordingAudio = false;
 window.addEventListener('message', async (e) => {
     if (e.data.type === 'TETR_REQ_AUDIO_INFO') {
         if (!window.__TETR_AUDIO_CTX) {
-            window.postMessage({ type: 'TETR_AUDIO_ERROR', msg: "Звук еще не существует" }, '*');
+            window.postMessage({
+                type: 'TETR_AUDIO_ERROR',
+                msg: "Audio is not available yet",
+                silent: Boolean(e.data.silent)
+            }, '*');
             return;
         }
         window.postMessage({
@@ -43,7 +51,7 @@ window.addEventListener('message', async (e) => {
                 chunk.copyTo(buffer);
 
                 let configMeta = undefined;
-                // ИСПРАВЛЕНИЕ ЗДЕСЬ: Мы добавляем description (OpusHead), без которого звук не читается!
+                // Include the OpusHead description required for audio decoding.
                 if (meta && meta.decoderConfig) {
                     configMeta = {
                         codec: meta.decoderConfig.codec,
@@ -59,7 +67,7 @@ window.addEventListener('message', async (e) => {
                     data: buffer, meta: configMeta
                 }, '*', [buffer]);
             },
-            error: err => console.error("[TETRREC] Ошибка AudioEncoder:", err)
+            error: err => console.error("[TETRREC] AudioEncoder error:", err)
         });
 
         audioEncoder.configure({
@@ -89,5 +97,9 @@ window.addEventListener('message', async (e) => {
             await audioEncoder.flush();
             audioEncoder.close();
         }
+        audioEncoder = null;
+        frameReader = null;
+        trackProcessor = null;
+        window.postMessage({ type: 'TETR_AUDIO_STOPPED' }, '*');
     }
 });

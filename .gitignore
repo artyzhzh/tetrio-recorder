@@ -1,0 +1,10 @@
+.aws/
+.agents/
+.codex/
+.vscode/
+node_modules/
+dist/
+*.webm
+*.mp4
+sample_*.ttr
+sample_*.ttrm

@@ -697,9 +697,9 @@ var WebMMuxer = (() => {
             }
             let data = new Uint8Array(chunk.byteLength);
             chunk.copyTo(data);
-            this.addVideoChunkRaw(data, chunk.type, timestamp ?? chunk.timestamp, meta);
+            this.addVideoChunkRaw(data, chunk.type, timestamp ?? chunk.timestamp, meta, chunk.duration);
         }
-        addVideoChunkRaw(data, type, timestamp, meta) {
+        addVideoChunkRaw(data, type, timestamp, meta, duration) {
             if (!(data instanceof Uint8Array)) {
                 throw new TypeError("addVideoChunkRaw's first argument (data) must be an instance of Uint8Array.");
             }
@@ -719,7 +719,7 @@ var WebMMuxer = (() => {
                 __privateSet(this, _firstVideoTimestamp, timestamp);
             if (meta)
                 __privateMethod(this, _writeVideoDecoderConfig, writeVideoDecoderConfig_fn).call(this, meta);
-            let videoChunk = __privateMethod(this, _createInternalChunk, createInternalChunk_fn).call(this, data, type, timestamp, VIDEO_TRACK_NUMBER);
+            let videoChunk = __privateMethod(this, _createInternalChunk, createInternalChunk_fn).call(this, data, type, timestamp, VIDEO_TRACK_NUMBER, duration);
             if (__privateGet(this, _options).video.codec === "V_VP9")
                 __privateMethod(this, _fixVP9ColorSpace, fixVP9ColorSpace_fn).call(this, videoChunk);
             __privateSet(this, _lastVideoTimestamp, videoChunk.timestamp);
@@ -749,9 +749,9 @@ var WebMMuxer = (() => {
             }
             let data = new Uint8Array(chunk.byteLength);
             chunk.copyTo(data);
-            this.addAudioChunkRaw(data, chunk.type, timestamp ?? chunk.timestamp, meta);
+            this.addAudioChunkRaw(data, chunk.type, timestamp ?? chunk.timestamp, meta, chunk.duration);
         }
-        addAudioChunkRaw(data, type, timestamp, meta) {
+        addAudioChunkRaw(data, type, timestamp, meta, duration) {
             if (!(data instanceof Uint8Array)) {
                 throw new TypeError("addAudioChunkRaw's first argument (data) must be an instance of Uint8Array.");
             }
@@ -776,7 +776,7 @@ var WebMMuxer = (() => {
                     __privateMethod(this, _writeCodecPrivate, writeCodecPrivate_fn).call(this, __privateGet(this, _audioCodecPrivate), meta.decoderConfig.description);
                 }
             }
-            let audioChunk = __privateMethod(this, _createInternalChunk, createInternalChunk_fn).call(this, data, type, timestamp, AUDIO_TRACK_NUMBER);
+            let audioChunk = __privateMethod(this, _createInternalChunk, createInternalChunk_fn).call(this, data, type, timestamp, AUDIO_TRACK_NUMBER, duration);
             __privateSet(this, _lastAudioTimestamp, audioChunk.timestamp);
             while (__privateGet(this, _videoChunkQueue).length > 0 && __privateGet(this, _videoChunkQueue)[0].timestamp <= audioChunk.timestamp) {
                 let videoChunk = __privateGet(this, _videoChunkQueue).shift();
@@ -1315,7 +1315,8 @@ If you want to allow non-zero first timestamps, set firstTimestampBehavior: 'per
             };
             __privateGet(this, _writer).writeEBML(blockGroup);
         }
-        __privateSet(this, _duration, Math.max(__privateGet(this, _duration), msTimestamp));
+        const msDuration = chunk.duration === void 0 ? 0 : Math.floor(chunk.duration / 1e3);
+        __privateSet(this, _duration, Math.max(__privateGet(this, _duration), msTimestamp + msDuration));
     };
     _createCodecPrivateElement = new WeakSet();
     createCodecPrivateElement_fn = function (data) {

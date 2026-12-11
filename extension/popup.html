@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <link rel="stylesheet" href="popup.css">
+</head>
+
+<body>
+    <div class="container">
+        <h2>Recording settings</h2>
+
+        <div class="setting-group">
+            <label for="fps-input">Frame rate (FPS)</label>
+            <div class="input-wrapper">
+                <input type="number" id="fps-input" min="10" max="144" value="30">
+                <span class="unit">FPS</span>
+            </div>
+            <p class="hint">30 or 60 FPS recommended.</p>
+        </div>
+
+        <div class="setting-group">
+            <div class="toggle-wrapper">
+                <label for="audio-toggle">Record audio</label>
+                <label class="switch">
+                    <input type="checkbox" id="audio-toggle" checked>
+                    <span class="slider" aria-hidden="true"></span>
+                </label>
+            </div>
+            <p class="hint warning">Audio recording requires 1x replay speed.</p>
+        </div>
+
+        <div class="setting-group">
+            <div class="toggle-wrapper">
+                <label for="auto-record-toggle">Auto-record replays</label>
+                <label class="switch">
+                    <input type="checkbox" id="auto-record-toggle" aria-describedby="auto-record-hint">
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <p class="hint" id="auto-record-hint">Recording starts when the replay controls appear.</p>
+        </div>
+
+        <div class="setting-group">
+            <div class="toggle-wrapper">
+                <label for="info-toggle">Show recording info</label>
+                <label class="switch">
+                    <input type="checkbox" id="info-toggle" checked>
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <div class="toggle-wrapper">
+                <label for="score-toggle">Show match score</label>
+                <label class="switch">
+                    <input type="checkbox" id="score-toggle" checked>
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <p class="hint">Applies to the next recording. Turn both off to hide extension overlays. Recording info includes FPS, speed and audio status.</p>
+        </div>
+        <button id="save-btn">Save</button>
+        <div id="status-msg" class="hidden">Settings saved!</div>
+    </div>
+    <script src="popup.js"></script>
+</body>
+
+</html>

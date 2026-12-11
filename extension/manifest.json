@@ -2,28 +2,23 @@
     "manifest_version": 3,
     "name": "TETR.IO recorder",
     "description": "TETR.IO .ttr replays to .webm converter",
-    "version": "1.0",
+    "version": "1.1.0",
     "action": {
         "default_popup": "popup.html",
         "default_icon": "favicon.ico"
     },
-    "background": {
-        "service_worker": "background.js"
-    },
     "permissions": [
-        "scripting",
-        "activeTab",
-        "tabs",
         "storage"
     ],
     "content_scripts": [
         {
             "matches": [
-                "*://tetr.io/*",
                 "https://tetr.io/*"
             ],
             "js": [
-                "webm-muxer.js",
+                "vendor/webm-muxer.js",
+                "timing.js",
+                "replay-score.js",
                 "content.js"
             ],
             "run_at": "document_start"
@@ -35,7 +30,6 @@
                 "inject.js"
             ],
             "matches": [
-                "*://tetr.io/*",
                 "https://tetr.io/*"
             ]
         }
