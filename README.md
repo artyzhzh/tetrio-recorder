@@ -22,6 +22,9 @@ In pop-up window of the extension enable **Auto-record replays**, then start rep
 
 ### Preferences
 
+<img src=".github/images/popup.jpg" alt="Pop-up window of the extension" width="300"/>
+
+
 Enable **Auto-record replays** in the popup to start when the replay controls
 appear. Hiding the controls ends recording and exports the video.
 
