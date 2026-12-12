@@ -16,6 +16,8 @@ and select the **extension/** directory. Reload TETR.IO.
 
 Open replay in TETR.IO in a common way, then press the red button.
 
+<img src=".github/images/record_button.jpg" alt="Record button"/>
+
 ### PVP replay
 
 In pop-up window of the extension enable **Auto-record replays**, then start replay as usual.
