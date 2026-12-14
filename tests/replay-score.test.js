@@ -1,7 +1,20 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { parseReplayScoreboard, scoreAt } = require('../extension/replay-score.js');
+const { parseReplayScoreboard, readMatchLog, scoreAfter } = require('../extension/replay-score.js');
+
+test('online match log keeps player order and missing results without a file', () => {
+    const names = { multilog_self: 'Bob', multilog_opponent: 'Alice' };
+    const board = readMatchLog({
+        getElementById: id => ({ dataset: { username: names[id] } }),
+        querySelectorAll: () => ['opponent', null, 'self'].map(winner => ({
+            querySelector: selector => selector === '.multilog_result_' + winner + '.success'
+        }))
+    });
+    assert.deepEqual(board.players.map(p => p.username), ['Bob', 'Alice']);
+    assert.deepEqual(scoreAfter(board, 2), { self: 0, opponent: 1 });
+    assert.deepEqual(scoreAfter(board, 3), { self: 1, opponent: 1 });
+});
 
 const replay = {
     replay: {
@@ -26,21 +39,18 @@ const replay = {
     }
 };
 
-test('prefers precise lifetime values for cumulative round boundaries', () => {
+test('score follows completed rounds even after a seek or long pause', () => {
     const scoreboard = parseReplayScoreboard(replay);
-
-    assert.deepEqual(scoreboard.rounds, [
-        { winnerId: 'left', endTimestamp: 10_250_000 },
-        { winnerId: 'right', endTimestamp: 30_760_000 },
-        { winnerId: 'left', endTimestamp: 35_860_000 }
-    ]);
+    assert.deepEqual(scoreAfter(scoreboard, 0), { left: 0, right: 0 });
+    assert.deepEqual(scoreAfter(scoreboard, 2), { left: 1, right: 1 });
+    assert.deepEqual(scoreAfter(scoreboard, 1), { left: 1, right: 0 });
+    assert.deepEqual(scoreAfter(scoreboard, 3), { left: 2, right: 1 });
 });
 
-test('returns the match score at a replay timestamp', () => {
-    const scoreboard = parseReplayScoreboard(replay);
-
-    assert.deepEqual(scoreAt(scoreboard, 0).scores, { left: 0, right: 0 });
-    assert.deepEqual(scoreAt(scoreboard, 10_250_000).scores, { left: 1, right: 0 });
-    assert.deepEqual(scoreAt(scoreboard, 31_000_000).scores, { left: 1, right: 1 });
-    assert.deepEqual(scoreAt(scoreboard, 40_000_000).scores, { left: 2, right: 1 });
+test('missing round data does not shift later results forward', () => {
+    const data = structuredClone(replay);
+    data.replay.rounds[0] = [];
+    const scoreboard = parseReplayScoreboard(data);
+    assert.deepEqual(scoreAfter(scoreboard, 1), { left: 0, right: 0 });
+    assert.deepEqual(scoreAfter(scoreboard, 2), { left: 0, right: 1 });
 });

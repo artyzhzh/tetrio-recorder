@@ -1,3 +1,40 @@
+// Only the left board updates the replay toolbar. Observe the two replay
+// readers attached to the selected results row while stepping this round.
+// Keep the original receivers, arguments and event arrays intact.
+(() => {
+    let detach = () => {};
+    document.addEventListener('tetrrec-release', () => detach());
+    document.addEventListener('tetrrec-observe', event => {
+        detach();
+        const row = event.target;
+        if (!row.matches?.('#multilog .multilog_result')) return;
+        const readers = row.__replays__;
+        if (readers?.length !== 2 || !readers.every(r => typeof r?.GetEventsAtFrame === 'function')) return;
+        const restore = readers.map((reader, index) => {
+            const key = index ? 'recRight' : 'recLeft';
+            const original = reader.GetEventsAtFrame;
+            const own = Object.hasOwn(reader, 'GetEventsAtFrame');
+            row.dataset[key] = '-1';
+            function observe(frame) {
+                const events = original.apply(this, arguments);
+                row.dataset[key] = String(frame);
+                return events;
+            }
+            reader.GetEventsAtFrame = observe;
+            return () => {
+                delete row.dataset[key];
+                if (reader.GetEventsAtFrame !== observe) return;
+                if (own) reader.GetEventsAtFrame = original;
+                else delete reader.GetEventsAtFrame;
+            };
+        });
+        detach = () => {
+            restore.forEach(fn => fn());
+            detach = () => {};
+        };
+    });
+})();
+
 window.__TETR_AUDIO_DEST = null;
 window.__TETR_AUDIO_CTX = null;
 
@@ -43,7 +80,9 @@ window.addEventListener('message', async (e) => {
         if (!window.__TETR_AUDIO_DEST) return;
         isRecordingAudio = true;
 
-        const actualSampleRate = window.__TETR_AUDIO_CTX.sampleRate || 48000;
+        const reportError = error => {
+            window.postMessage({ type: 'TETR_AUDIO_ERROR', msg: error.message }, '*');
+        };
 
         audioEncoder = new AudioEncoder({
             output: (chunk, meta) => {
@@ -51,7 +90,7 @@ window.addEventListener('message', async (e) => {
                 chunk.copyTo(buffer);
 
                 let configMeta = undefined;
-                // Include the OpusHead description required for audio decoding.
+                // Preserve the codec initialization data for the muxer.
                 if (meta && meta.decoderConfig) {
                     configMeta = {
                         codec: meta.decoderConfig.codec,
@@ -67,16 +106,12 @@ window.addEventListener('message', async (e) => {
                     data: buffer, meta: configMeta
                 }, '*', [buffer]);
             },
-            error: err => console.error("[TETRREC] AudioEncoder error:", err)
-        });
-
-        audioEncoder.configure({
-            codec: 'opus', sampleRate: actualSampleRate,
-            numberOfChannels: 2, bitrate: 128000
+            error: reportError
         });
 
         const audioTrack = window.__TETR_AUDIO_DEST.stream.getAudioTracks()[0];
-        trackProcessor = new MediaStreamTrackProcessor({ track: audioTrack });
+        // Keep a short backlog when the game stalls the main thread during rendering.
+        trackProcessor = new MediaStreamTrackProcessor({ track: audioTrack, maxBufferSize: 128 });
         frameReader = trackProcessor.readable.getReader();
 
         while (isRecordingAudio) {
@@ -86,17 +121,35 @@ window.addEventListener('message', async (e) => {
                     if (audioData) audioData.close();
                     break;
                 }
-                audioEncoder.encode(audioData);
-                audioData.close();
-            } catch (err) { break; }
+                try {
+                    // The media track can be resampled independently of the AudioContext.
+                    if (audioEncoder.state === 'unconfigured') {
+                        audioEncoder.configure({
+                            codec: e.data.codec === 'aac' ? 'mp4a.40.2' : 'opus',
+                            sampleRate: audioData.sampleRate,
+                            numberOfChannels: audioData.numberOfChannels, bitrate: 128000
+                        });
+                    }
+                    audioEncoder.encode(audioData);
+                } finally {
+                    audioData.close();
+                }
+            } catch (err) {
+                if (isRecordingAudio) reportError(err);
+                break;
+            }
         }
     } else if (e.data.type === 'TETR_STOP_AUDIO') {
         isRecordingAudio = false;
         if (frameReader) await frameReader.cancel();
-        if (audioEncoder) {
-            await audioEncoder.flush();
-            audioEncoder.close();
+        if (audioEncoder?.state === 'configured') {
+            try {
+                await audioEncoder.flush();
+            } catch (error) {
+                window.postMessage({ type: 'TETR_AUDIO_ERROR', msg: error.message }, '*');
+            }
         }
+        if (audioEncoder && audioEncoder.state !== 'closed') audioEncoder.close();
         audioEncoder = null;
         frameReader = null;
         trackProcessor = null;

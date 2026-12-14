@@ -1,6 +1,11 @@
 document.addEventListener("DOMContentLoaded", () => {
     const fpsInput = document.getElementById("fps-input");
+    const format = document.getElementById("format");
     const audioToggle = document.getElementById("audio-toggle");
+    const stepToggle = document.getElementById("step-toggle");
+    audioToggle.addEventListener("change", () => {
+        stepToggle.disabled = audioToggle.checked;
+    });
     const autoRecordToggle = document.getElementById("auto-record-toggle");
     const infoToggle = document.getElementById("info-toggle");
     const scoreToggle = document.getElementById("score-toggle");
@@ -8,9 +13,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const statusMsg = document.getElementById("status-msg");
 
     // Load saved settings (defaults to 30 FPS with audio enabled).
-    chrome.storage.local.get({ targetFps: 30, recordAudio: true, autoRecord: false, showInfo: true, showScore: true }, (data) => {
+    chrome.storage.local.get({ targetFps: 30, format: 'webm', recordAudio: true, frameStep: true, autoRecord: false, showInfo: true, showScore: true }, (data) => {
+        format.value = data.format;
         fpsInput.value = data.targetFps;
         audioToggle.checked = data.recordAudio;
+        stepToggle.disabled = data.recordAudio;
+        stepToggle.checked = data.frameStep;
         autoRecordToggle.checked = data.autoRecord;
         infoToggle.checked = data.showInfo;
         scoreToggle.checked = data.showScore;
@@ -24,7 +32,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
         chrome.storage.local.set({
             targetFps: newFps,
+            format: format.value,
             recordAudio: newAudio,
+            frameStep: stepToggle.checked,
             autoRecord: autoRecordToggle.checked,
             showInfo: infoToggle.checked,
             showScore: scoreToggle.checked

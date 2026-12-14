@@ -2,8 +2,8 @@
 
 https://github.com/user-attachments/assets/1988676b-87bf-42c9-ba7e-43f174f6f1a1
 
-A Chromium (any Chrome-based browser (Chrome, Brave, Edge, Opera, Yandex, etc.)) extension that records the [TETR.IO](https://tetr.io/) replay canvas to WebM (VP9,
-with optional Opus audio). Does NOT affect gameplay in any way. Experimental version. MP4 export is not supported. Vide-coded brutally :) osk please don't ban. Inspired by [jstris](https://jstris.jezevec10.com/) replay export.
+A Chromium extension that records the [TETR.IO](https://tetr.io/) replay canvas
+to WebM or MP4. Does NOT affect gameplay in any way. Experimental version. Vide-coded brutally :) osk please don't ban. Inspired by [jstris](https://jstris.jezevec10.com/) replay export.
 
 ## Installation
 
@@ -20,7 +20,8 @@ Open replay in TETR.IO in a common way, then press the red button.
 
 ### PVP replay
 
-In pop-up window of the extension enable **Auto-record replays**, then start replay as usual.
+Use the red record button to export the match. **Show match score** reads each
+round's winner from the match results screen, including for online replays.
 
 ### Preferences
 
@@ -35,11 +36,34 @@ Click **Save** after changing settings. Turn off **Show recording info** and
 These settings apply to the next recording. Elements drawn by the game itself
 remain in the video.
 
-Recording with audio uses 1× playback. Without audio, playback speed is selected
-based on the measured refresh rate. Missing frames are filled with duplicates.
-Keep the tab active while recording.
-Match scores are read when selecting or dropping a .ttrm file. Score timing is
-based on round durations and needs verification for long matches, pauses and seeking.
+Choose **Video format** before saving. MP4 prefers H.264 and AAC. When an
+encoder is unavailable, it falls back to VP9 for video or Opus for audio.
+Some MP4 players require H.264 and AAC. WebM uses VP8 or VP9 with optional Opus.
+
+For **accelerated frame-by-frame export**, turn off **Record audio**, leave **Frame-by-frame
+export** enabled, click **Save** and open the replay. The recorder rewinds the
+current round, pauses playback and steps through the game at 60 ticks per second
+of output. It captures up to one new game state per display refresh. At 120 Hz
+and 60 FPS the theoretical limit is 2×. Rendering, encoding and round transitions
+can reduce that speed. For best throughput, try MP4 and disable overlays.
+The console reports elapsed time (`exportSeconds`), overall speed (`speedup`)
+and the actual codecs after export. Use 30 or 60 FPS. Higher rates
+reuse game ticks. The first countdown is skipped. Between PvP rounds the
+recorder includes the game's result animation and the following countdown at 1×.
+
+Keep the tab visible and avoid pausing, resizing or seeking during export.
+The driver checks the on-screen tick counter. For PvP it also waits for both
+players to start and checks the ticks read by both replay objects when the
+client exposes them on the match results screen. Unexpected changes can interrupt
+export. It uses the current TETR.IO controls, so client updates can affect it.
+Visual effects can still depend on browser timing. The final sample of each
+round shows the outcome, even when the last output interval spans multiple ticks.
+Frame stepping selects exit at the end if the player was set to loop or pause.
+
+With **Record audio** enabled, the recorder uses live playback at 1×.
+With both switches off, it selects a live playback speed based on display
+refresh rate. Live recording can miss frames under load. All modes keep the
+encoded video in memory until download.
 
 Extension captures what you see (except for artifacts), so you can affect video dimensions, graphics and scale by changing your TETR.IO config and resizing TETR.IO window.
 
@@ -48,8 +72,11 @@ Extension captures what you see (except for artifacts), so you can affect video 
 ### Implemented
 
 - [x] Record an audio track at 1× playback speed.
-- [x] (Laggy) Accelerated recording for lower output frame rates.
-- [x] (Laggy) Display a match score from multi-round replay files.
+- [x] Accelerated live recording for lower output frame rates.
+- [x] Frame-by-frame export with encoder backpressure.
+- [x] MP4 export.
+- [x] Display a match score from multi-round replay files.
+- [x] Add a record button to PvP replays.
 - [x] Toggle recording information and match score overlays in the popup.
 
 ### TODO
@@ -60,26 +87,27 @@ Extension captures what you see (except for artifacts), so you can affect video 
 - [ ] Add Safari support.
 - [ ] Add TETR.IO client support.
 - [ ] Recording on the go.
-- [ ] Add record button to PVP replays.
-- [ ] Fix frozen frames during long PvP recordings.
-- [ ] Synchronize score updates with actual round transitions, including pauses and seeking.
-- [ ] Improve frame pacing and encoder memory usage during accelerated recording.
-- [ ] Add MP4 export.
+- [ ] Improve frame pacing during accelerated live recording.
+- [ ] Stream encoded output to disk for very long matches.
 - [ ] Add recording controls directly to the replay toolbar.
 - [ ] Add output quality, bitrate, resolution and crop settings.
 
 ## Project structure and development
 
 - extension/content.js — recording control, capture and rendering.
-- extension/inject.js — audio capture in the page context.
+- extension/inject.js — audio capture and per-player replay timing in the page context.
+- extension/replay-driver.js — pause, seek, step and verify replay ticks.
 - extension/timing.js and replay-score.js — timing and score calculations.
 - extension/popup.* — settings interface.
-- extension/vendor/ — third-party muxer with local modifications.
+- extension/vendor/ — Mediabunny browser bundle and license.
 - tests/ — timing and score tests.
 
 Requires Node.js 22+. No dependency installation is needed.
 Run `npm test` to execute the tests. After editing files in extension/, reload
 the extension at chrome://extensions and refresh the game tab.
 
-WebMMuxer in extension/vendor/ was inherited from the original project and modified
-to account for chunk durations. Its exact version and license have yet to be identified.
+The extension ships [Mediabunny](https://github.com/Vanilagy/mediabunny)
+1.66.7 (MPL-2.0). To refresh the vendored files, run `npm ci` and copy
+`node_modules/mediabunny/dist/bundles/mediabunny.min.cjs` to
+`extension/vendor/mediabunny.js` and the package's `LICENSE` to
+`extension/vendor/mediabunny.LICENSE`.

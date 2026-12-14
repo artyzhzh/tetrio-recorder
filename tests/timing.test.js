@@ -1,55 +1,32 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { FrameTimeline } = require('../extension/timing.js');
+const { replayFrames } = require('../extension/timing.js');
 
-test('uses accelerated source time instead of the number of captured frames', () => {
-    const timeline = new FrameTimeline(10, 5);
-
-    assert.deepEqual(timeline.framesForSourceTimestamp(1_000_000), [
-        { timestamp: 0, duration: 100_000 }
-    ]);
-    assert.deepEqual(timeline.framesForSourceTimestamp(1_020_000), [
-        { timestamp: 100_000, duration: 100_000 }
-    ]);
-    assert.deepEqual(timeline.framesForSourceTimestamp(1_060_000), [
-        { timestamp: 200_000, duration: 100_000 },
-        { timestamp: 300_000, duration: 100_000 }
-    ]);
+test('40L includes the terminal hard drop and keeps the exact duration', () => {
+    for (const fps of [10, 24, 30, 60, 120, 144]) {
+        const frames = [...replayFrames(827, fps)];
+        assert.equal(frames.length, Math.ceil(13.8 * fps));
+        assert.equal(frames[0].tick, 0);
+        assert.equal(frames.at(-1).tick, 827);
+        assert.equal(frames.at(-1).timestamp + frames.at(-1).duration, 13.8);
+        for (const [i, frame] of frames.entries()) {
+            assert.ok(frame.duration > 0);
+            if (i) assert.ok(frame.tick >= frames[i - 1].tick);
+        }
+    }
 });
 
-test('fills CFR gaps when capture drops a hardware frame', () => {
-    const timeline = new FrameTimeline(30, 2);
-    timeline.framesForSourceTimestamp(0);
-
-    const frames = timeline.framesForSourceTimestamp(100_000);
-    assert.deepEqual(frames.map(frame => frame.timestamp), [
-        33_333, 66_667, 100_000, 133_333, 166_667, 200_000
-    ]);
+test('fractional last frames join the next round without a gap', () => {
+    const first = [...replayFrames(1082, 30)];
+    const second = [...replayFrames(2558, 30, 1083)];
+    assert.equal(first.at(-1).timestamp + first.at(-1).duration, second[0].timestamp);
+    assert.equal(second[0].tick, 0);
+    assert.ok(Math.abs(second.at(-1).timestamp + second.at(-1).duration - 3642 / 60) < 1e-10);
 });
 
-test('keeps fractional frame durations accurate at 30 fps', () => {
-    const timeline = new FrameTimeline(30, 1);
-    const frames = [
-        ...timeline.framesForSourceTimestamp(0),
-        ...timeline.framesForSourceTimestamp(100_000)
-    ];
-
-    assert.deepEqual(frames, [
-        { timestamp: 0, duration: 33_333 },
-        { timestamp: 33_333, duration: 33_334 },
-        { timestamp: 66_667, duration: 33_333 },
-        { timestamp: 100_000, duration: 33_333 }
-    ]);
-});
-
-test('exposes the exact observed replay end for the final partial frame', () => {
-    const timeline = new FrameTimeline(10, 5);
-    const frames = timeline.framesForSourceTimestamp(2_000_000);
-    frames.push(...timeline.framesForSourceTimestamp(2_050_000));
-
-    const lastFrame = frames.at(-1);
-    assert.equal(timeline.replayTime, 250_000);
-    assert.equal(lastFrame.timestamp, 200_000);
-    assert.equal(timeline.replayTime - lastFrame.timestamp, 50_000);
+test('the schedule is independent of capture and encoding delays', () => {
+    const frames = [...replayFrames(4435, 60)];
+    assert.equal(frames.length, 4436);
+    assert.ok(frames.every((frame, index) => frame.tick === index && frame.timestamp === index / 60));
 });

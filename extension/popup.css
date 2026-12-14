@@ -21,7 +21,7 @@ h2 {
 }
 
 .setting-group {
-    margin-bottom: 20px;
+    margin-bottom: 12px;
 }
 
 label {
@@ -31,7 +31,8 @@ label {
     font-weight: 500;
 }
 
-.input-wrapper {
+.input-wrapper, select {
+    color: inherit;
     display: flex;
     align-items: center;
     background: #222;
@@ -125,6 +126,12 @@ input:checked+.slider:before {
 .switch input:focus-visible + .slider {
     outline: 2px solid #eeeeee;
     outline-offset: 3px;
+}
+
+.switch input:disabled + .slider {
+    background: #555;
+    opacity: 0.55;
+    cursor: default;
 }
 
 /* Save button */

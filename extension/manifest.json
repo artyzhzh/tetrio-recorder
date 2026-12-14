@@ -1,37 +1,51 @@
 {
     "manifest_version": 3,
     "name": "TETR.IO recorder",
-    "description": "TETR.IO .ttr replays to .webm converter",
-    "version": "1.1.0",
+    "description": "Export TETR.IO replays to WebM or MP4.",
+    "version": "0.2.0",
+    "icons": {
+        "16": "icons/favicon16.png",
+        "24": "icons/favicon24.png",
+        "32": "icons/favicon32.png",
+        "48": "icons/favicon48.png",
+        "64": "icons/favicon64.png",
+        "128": "icons/favicon128.png",
+        "256": "icons/favicon256.png"
+    },
     "action": {
         "default_popup": "popup.html",
-        "default_icon": "favicon.ico"
+        "default_icon": {
+            "16": "icons/favicon16.png",
+            "24": "icons/favicon24.png",
+            "32": "icons/favicon32.png",
+            "48": "icons/favicon48.png",
+            "64": "icons/favicon64.png",
+            "128": "icons/favicon128.png",
+            "256": "icons/favicon256.png"
+        }
     },
     "permissions": [
         "storage"
     ],
     "content_scripts": [
         {
+            "matches": ["https://tetr.io/*"],
+            "js": ["inject.js"],
+            "world": "MAIN",
+            "run_at": "document_start"
+        },
+        {
             "matches": [
                 "https://tetr.io/*"
             ],
             "js": [
-                "vendor/webm-muxer.js",
+                "vendor/mediabunny.js",
+                "replay-driver.js",
                 "timing.js",
                 "replay-score.js",
                 "content.js"
             ],
             "run_at": "document_start"
-        }
-    ],
-    "web_accessible_resources": [
-        {
-            "resources": [
-                "inject.js"
-            ],
-            "matches": [
-                "https://tetr.io/*"
-            ]
         }
     ]
 }
