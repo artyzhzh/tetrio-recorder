@@ -8,7 +8,7 @@ to WebM or MP4. Does NOT affect gameplay in any way. Experimental version. Vide-
 ## Installation
 
 Open chrome://extensions, enable Developer mode, click **Load unpacked**,
-and select the **extension/** directory. Reload TETR.IO.
+and select the extension directory (directory with `manifest.json` in it). Reload TETR.IO.
 
 ## Usage
 
